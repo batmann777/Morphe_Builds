@@ -40,6 +40,13 @@ which for each app:
    patch-bundle combination, tagged
    `build-<desktopver>-<morphepatchver>-<devancedver>-<pixelboardver>`,
    containing all five patched APKs plus a single copy of Morphe MicroG-RE.
+5. **Incremental:** when a new bundle combination appears, only the apps
+   whose own patch bundle (or recommended app version) changed are
+   repatched. Unchanged apps are carried over from the previous release —
+   the APK is copied across and verified against the SHA-256 digest GitHub
+   recorded for it. The release notes mark each app **Rebuilt** or
+   **Carried over**, so a one-bundle update (e.g. only PixelBoard) rebuilds
+   just that one app instead of all five.
 
 Apps already current in the combined release are skipped. If one app
 fails (e.g. a new recommended version isn't in the stock archive yet),
