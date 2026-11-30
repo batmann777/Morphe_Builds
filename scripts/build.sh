@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Daily Morphe multi-app builder — ONE combined release.
+# Morphe multi-app builder — ONE combined release (runs every two hours).
 # Checks Morphe Desktop + patch bundle releases, resolves the recommended
 # version of each app, patches whatever is new (arm64-v8a, non-root, default
 # patches) and publishes everything in a SINGLE GitHub Release per
@@ -345,7 +345,7 @@ else:
     print('')
 ")"
     if [ -z "$expected" ]; then
-      echo "ERROR: stock file not in archive yet: $stock_path (daily run retries tomorrow)"
+      echo "ERROR: stock file not in archive yet: $stock_path (next run retries in ~2 hours)"
       return 1
     fi
     curl -sfL -o "$stock" "https://archive.org/download/jhc-apks/${stock_path}" || { echo "ERROR: stock download failed"; return 1; }
@@ -500,7 +500,7 @@ apps = [
 prefix = {"YouTube": "YouTube", "YT Music": "YTMusic", "Reddit": "Reddit", "Google Photos": "Photos", "Gboard": "Gboard"}
 print("## Morphe Builds — all apps, one release")
 print()
-print("Patched APKs for **arm64-v8a, non-root**, built automatically by the daily Morphe builder.")
+print("Patched APKs for **arm64-v8a, non-root**, built automatically by the Morphe builder (checks every two hours).")
 print()
 print("Only apps whose patch bundle or version changed are repatched. Apps marked **Carried over** are the identical, digest-verified APK from the previous release, reused as-is.")
 print()
@@ -521,7 +521,7 @@ for display, src, ver, status in apps:
         digest = (a.get('digest') or '').removeprefix('sha256:')
         print(f"| {display} | {ver} | {status} | \`{name}\` | {size} | \`{digest}\` |")
     else:
-        print(f"| {display} | {ver} | build pending/failed — retried on the next daily run | | | |")
+        print(f"| {display} | {ver} | build pending/failed — retried on the next run | | | |")
 mg = assets.get("$MICROG_NAME")
 if mg:
     print(f"| MicroG-RE | sign-in for non-root | — | \`$MICROG_NAME\` | {mg['size']/1e6:.1f} MB | \`{(mg.get('digest') or '').removeprefix('sha256:')}\` |")

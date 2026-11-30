@@ -18,7 +18,7 @@ Versions are not hardcoded — the builder asks the Morphe CLI
 ## How it works
 
 A GitHub Actions workflow (`.github/workflows/build-youtube-morphe.yml`) runs
-**daily at 12:00 AM IST (midnight)** and executes [`scripts/build.sh`](scripts/build.sh),
+**every two hours** (on the hour IST) and executes [`scripts/build.sh`](scripts/build.sh),
 which for each app:
 
 1. Checks the latest stable releases of
@@ -51,7 +51,7 @@ which for each app:
 Apps already current in the combined release are skipped. If one app
 fails (e.g. a new recommended version isn't in the stock archive yet),
 the others still publish into the release and the failed one retries on
-the next daily run. You can also trigger a build manually from the
+the next run (two hours later). You can also trigger a build manually from the
 **Actions** tab (*Build YouTube Morphe → Run workflow*, with an optional
 force-rebuild).
 
