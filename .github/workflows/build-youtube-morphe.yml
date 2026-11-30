@@ -1,11 +1,11 @@
 name: Build YouTube Morphe
 
-# Daily check for new Morphe Desktop / Morphe Patches releases.
-# Builds and publishes a patched YouTube APK (arm64-v8a, non-root)
-# as a GitHub Release only when a new combination has not been built yet.
+# Check every two hours for new Morphe Desktop / patch bundle releases.
+# Builds and publishes patched APKs (arm64-v8a, non-root) — only the apps
+# whose patches changed — as a GitHub Release.
 on:
   schedule:
-    - cron: "30 18 * * *" # 18:30 UTC = 00:00 IST daily
+    - cron: "30 */2 * * *" # every 2 hours, on the hour IST
   push:
     branches: [main]
     paths:
