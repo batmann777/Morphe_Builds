@@ -4,7 +4,7 @@
 # version of each app, patches whatever is new (arm64-v8a, non-root, default
 # patches) and publishes everything in a SINGLE GitHub Release per
 # patch-bundle combination, tagged:
-#   build-<desktopVer>-<morphePatchesVer>-<devancedVer>-<pixelboardVer>
+#   build-<desktopVer>-<morphePatchesVer>-<devancedVer>-<pixelboardVer>-<hxrebornVer>
 #
 # Incremental: when a new bundle combination appears, only the apps whose
 # own patch bundle (or recommended app version) actually changed are
@@ -22,6 +22,9 @@
 #                 (stock .apkm is self-hosted in this repo under a
 #                  stock-gboard-<version> release: APK mirrors block CI
 #                  downloads behind Cloudflare)
+#   Lagguy        com.lagguy.wallpapers                 hxreborn patches
+#                 (stock .xapk is self-hosted in this repo under a
+#                  stock-lagguy-<version> release, same reason)
 set -uo pipefail
 
 ARCH="arm64-v8a"
@@ -99,8 +102,17 @@ curl -sfL -o "$PB_NAME" "$PB_URL" || { echo "ERROR: cannot download $PB_NAME"; e
 verify_sha "$PB_NAME" "$PB_DIGEST" || { echo "ERROR: PixelBoard checksum mismatch"; exit 1; }
 echo "PixelBoard Patches: v$PB_VER"
 
-TAG="build-${DESKTOP_VER}-${MORPHE_PATCHES_VER}-${DEVANCED_VER}-${PB_VER}"
-TITLE="Morphe Builds — Desktop v${DESKTOP_VER} · Patches v${MORPHE_PATCHES_VER} · De-Vanced v${DEVANCED_VER} · PixelBoard v${PB_VER}"
+echo "== Checking hxreborn Patches (for Lagguy Wallpapers) =="
+read -r HX_VER HX_NAME HX_URL HX_DIGEST < <(fetch_bundle "hxreborn/morphe-patches" hxreborn.json) || { echo "ERROR: cannot fetch hxreborn patches"; exit 1; }
+# Prefix the local file name: every bundle ships as patches-<ver>.mpp, so an
+# unprefixed download could collide with another bundle's file in $WORK.
+curl -sfL -o "hxreborn-$HX_NAME" "$HX_URL" || { echo "ERROR: cannot download $HX_NAME"; exit 1; }
+HX_NAME="hxreborn-$HX_NAME"
+verify_sha "$HX_NAME" "$HX_DIGEST" || { echo "ERROR: hxreborn checksum mismatch"; exit 1; }
+echo "hxreborn Patches: v$HX_VER"
+
+TAG="build-${DESKTOP_VER}-${MORPHE_PATCHES_VER}-${DEVANCED_VER}-${PB_VER}-${HX_VER}"
+TITLE="Morphe Builds — Desktop v${DESKTOP_VER} · Patches v${MORPHE_PATCHES_VER} · De-Vanced v${DEVANCED_VER} · PixelBoard v${PB_VER} · hxreborn v${HX_VER}"
 echo "Combined release tag: $TAG"
 
 echo "== Fetching stock archive index (archive.org jhc-apks) =="
@@ -178,8 +190,10 @@ if len(parts) >= 3:
     state['bundles']['devanced'] = parts[2]
     if len(parts) >= 4:
         state['bundles']['pixelboard'] = parts[3]
+    if len(parts) >= 5:
+        state['bundles']['hxreborn'] = parts[4]
 for a in d.get('assets', []):
-    m = re.fullmatch(r'(YouTube|YTMusic|Reddit|Photos|Gboard)-Morphe-(.+)-arm64-v8a\.apk', a['name'])
+    m = re.fullmatch(r'(YouTube|YTMusic|Reddit|Photos|Gboard|Lagguy)-Morphe-(.+)-arm64-v8a\.apk', a['name'])
     if m:
         state['apps'][m.group(1)] = {'version': m.group(2), 'name': a['name'],
                                      'size': a['size'], 'digest': a.get('digest', ''),
@@ -201,7 +215,7 @@ else
   echo "No previous combined release found; everything will be patched fresh."
 fi
 
-prev_bundle() { # prev_bundle <morphe|devanced|pixelboard> -> version or empty
+prev_bundle() { # prev_bundle <morphe|devanced|pixelboard|hxreborn> -> version or empty
   python3 -c "import json; s=json.load(open('prev-state.json')); print(s.get('bundles', {}).get('$1', ''))"
 }
 
@@ -245,9 +259,9 @@ print(best[1] if best else '')
 
 # build_one <slug> <display> <prefix> <package> <bundle-file> <stock-suffix> [stock-source] [bundle-key] [bundle-ver]
 # stock-source: "jhc" (default, archive.org) or "ghstock" (this repo's
-# stock-<slug>-<ver> release, used for Gboard).
+# stock-<slug>-<ver> release, used for Gboard and Lagguy).
 # bundle-key/bundle-ver identify this app's patch bundle (morphe / devanced /
-# pixelboard + its current version) for the carry-over check.
+# pixelboard / hxreborn + its current version) for the carry-over check.
 # On success: sets global OUT_FILE. On skip: returns 2. On failure: returns 1.
 build_one() {
   local slug="$1" display="$2" prefix="$3" pkg="$4" bundle="$5" suffix="$6" source="${7:-jhc}" bkey="${8:-}" bver="${9:-}"
@@ -306,33 +320,48 @@ build_one() {
     fi
   fi
 
-  # Keep the real extension (.apk/.apkm): the patcher detects bundles by extension.
+  # Keep the real extension (.apk/.apkm/.xapk): the patcher detects bundles by extension.
   local stock="stock-${slug}-${ver}.${suffix##*.}"
   local expected=""
   if [ "$source" = "ghstock" ]; then
     local stock_tag="stock-${slug}-${ver}"
     if ! api "https://api.github.com/repos/${REPO}/releases/tags/${stock_tag}" > "stock-release-${slug}.json" 2>/dev/null; then
       echo "ERROR: no self-hosted stock release '$stock_tag' in $REPO yet."
-      echo "       Gboard stock cannot be fetched from public mirrors by CI (Cloudflare)."
-      echo "       Add a release tagged $stock_tag with the stock .apkm asset, then the next run builds it."
+      echo "       $display stock cannot be fetched from public mirrors by CI (Cloudflare)."
+      echo "       Add a release tagged $stock_tag with the stock .apk/.apkm/.xapk asset, then the next run builds it."
       return 1
     fi
-    local asset_url
-    read -r asset_url expected < <(python3 -c "
+    # Stock asset is either one .apk/.apkm/.xapk file, or split parts named
+    # <file>.00.part, <file>.01.part, ... (browser uploads cap out well below
+    # GitHub's 2 GB release limit, so a large stock bundle is uploaded in
+    # parts and reassembled here in name order).
+    local asset_list
+    asset_list="$(python3 -c "
 import json
 d = json.load(open('stock-release-${slug}.json'))
-for a in d.get('assets', []):
-    if a['name'].endswith('.apkm') or a['name'].endswith('.apk'):
-        print(a['url'], a['size']); break
+assets = d.get('assets', [])
+parts = sorted((a for a in assets if a['name'].endswith('.part')), key=lambda a: a['name'])
+if parts:
+    for a in parts:
+        print(a['url'], a['size'])
 else:
-    print('', '')
-")
-    if [ -z "$asset_url" ]; then echo "ERROR: stock release $stock_tag has no .apk/.apkm asset"; return 1; fi
-    if [ -n "${GH_TOKEN:-}" ]; then
-      curl -sfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "$stock" "$asset_url" || { echo "ERROR: stock download failed"; return 1; }
-    else
-      curl -sfL -H "Accept: application/octet-stream" -o "$stock" "$asset_url" || { echo "ERROR: stock download failed"; return 1; }
-    fi
+    for a in assets:
+        if a['name'].endswith(('.apkm', '.xapk', '.apk')):
+            print(a['url'], a['size']); break
+")"
+    if [ -z "$asset_list" ]; then echo "ERROR: stock release $stock_tag has no .apk/.apkm/.xapk (or .part) asset"; return 1; fi
+    : > "$stock"
+    expected=0
+    local part_url part_size
+    while read -r part_url part_size; do
+      [ -n "$part_url" ] || continue
+      expected=$((expected + part_size))
+      if [ -n "${GH_TOKEN:-}" ]; then
+        curl -sfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" "$part_url" >> "$stock" || { echo "ERROR: stock download failed"; return 1; }
+      else
+        curl -sfL -H "Accept: application/octet-stream" "$part_url" >> "$stock" || { echo "ERROR: stock download failed"; return 1; }
+      fi
+    done <<< "$asset_list"
   else
     local stock_path="apks/${pkg}/${pkg}-${ver}-${suffix}"
     expected="$(python3 -c "
@@ -400,6 +429,7 @@ run_app "ytmusic" "YT Music"      "YTMusic" "com.google.android.apps.youtube.mus
 run_app "reddit" "Reddit"        "Reddit"  "com.reddit.frontpage"                  "$MPP_NAME" "all.apkm"      "jhc"     "morphe"    "$MORPHE_PATCHES_VER"
 run_app "photos" "Google Photos" "Photos"  "com.google.android.apps.photos"        "$DV_NAME"  "all.apk"       "jhc"     "devanced"  "$DEVANCED_VER"
 run_app "gboard" "Gboard"        "Gboard"  "com.google.android.inputmethod.latin"  "$PB_NAME"  "apkm"          "ghstock" "pixelboard" "$PB_VER"
+run_app "lagguy" "Lagguy Wallpapers" "Lagguy" "com.lagguy.wallpapers"               "$HX_NAME"  "xapk"          "ghstock" "hxreborn"   "$HX_VER"
 
 # MicroG goes into the combined release once. Same carry-over rule: if the
 # previous release already holds this exact MicroG version, copy it across
@@ -496,8 +526,9 @@ apps = [
     ("Reddit", "Morphe Patches v$MORPHE_PATCHES_VER", "${VER_reddit:-}", "${STATUS_reddit:-Unchanged}"),
     ("Google Photos", "De-Vanced Patches v$DEVANCED_VER", "${VER_photos:-}", "${STATUS_photos:-Unchanged}"),
     ("Gboard", "PixelBoard Patches v$PB_VER", "${VER_gboard:-}", "${STATUS_gboard:-Unchanged}"),
+    ("Lagguy Wallpapers", "hxreborn Patches v$HX_VER", "${VER_lagguy:-}", "${STATUS_lagguy:-Unchanged}"),
 ]
-prefix = {"YouTube": "YouTube", "YT Music": "YTMusic", "Reddit": "Reddit", "Google Photos": "Photos", "Gboard": "Gboard"}
+prefix = {"YouTube": "YouTube", "YT Music": "YTMusic", "Reddit": "Reddit", "Google Photos": "Photos", "Gboard": "Gboard", "Lagguy Wallpapers": "Lagguy"}
 print("## Morphe Builds — all apps, one release")
 print()
 print("Patched APKs for **arm64-v8a, non-root**, built automatically by the Morphe builder (checks every two hours).")
@@ -510,6 +541,7 @@ print(f"| Morphe Desktop (CLI) | v$DESKTOP_VER |")
 print(f"| Morphe Patches | v$MORPHE_PATCHES_VER |")
 print(f"| De-Vanced Patches (Photos) | v$DEVANCED_VER |")
 print(f"| PixelBoard Patches (Gboard) | v$PB_VER |")
+print(f"| hxreborn Patches (Lagguy) | v$HX_VER |")
 print()
 print("| App | Version | Build | File | Size | SHA-256 |")
 print("|---|---|---|---|---|---|")
@@ -527,7 +559,7 @@ if mg:
     print(f"| MicroG-RE | sign-in for non-root | — | \`$MICROG_NAME\` | {mg['size']/1e6:.1f} MB | \`{(mg.get('digest') or '').removeprefix('sha256:')}\` |")
 print()
 print("### Install")
-print("- **YouTube / YT Music / Google Photos:** install MicroG-RE first, then the app's APK, then sign in via MicroG.")
+print("- **YouTube / YT Music / Google Photos / Lagguy Wallpapers:** install MicroG-RE first, then the app's APK, then sign in via MicroG. (Lagguy's premium unlock needs a signed-in account.)")
 print("- **Reddit:** install the APK and sign in as usual.")
 print("- **Gboard (PixelBoard):** install the APK, then enable PixelBoard under Settings > System > Languages & input > On-screen keyboard. It installs alongside the official Gboard as a separate keyboard (package com.akshaykadam.pixelboard); no MicroG needed.")
 print()
