@@ -4,7 +4,7 @@
 # version of each app, patches whatever is new (arm64-v8a, non-root, default
 # patches) and publishes everything in a SINGLE GitHub Release per
 # patch-bundle combination, tagged:
-#   build-<desktopVer>-<morphePatchesVer>-<devancedVer>-<pixelboardVer>-<hxrebornVer>
+#   build-<desktopVer>-<morphePatchesVer>-<devancedVer>-<pixelboardVer>-<hxrebornVer>-<hevalVer>
 #
 # Incremental: when a new bundle combination appears, only the apps whose
 # own patch bundle (or recommended app version) actually changed are
@@ -25,6 +25,9 @@
 #   Lagguy        com.lagguy.wallpapers                 hxreborn patches
 #                 (stock .xapk is self-hosted in this repo under a
 #                  stock-lagguy-<version> release, same reason)
+#   Brave         com.brave.browser                    Heval patches
+#                 (stock comes straight from brave/brave-browser GitHub
+#                  releases, Bravearm64Universal.apk — fully automatic)
 set -uo pipefail
 
 ARCH="arm64-v8a"
@@ -111,8 +114,15 @@ HX_NAME="hxreborn-$HX_NAME"
 verify_sha "$HX_NAME" "$HX_DIGEST" || { echo "ERROR: hxreborn checksum mismatch"; exit 1; }
 echo "hxreborn Patches: v$HX_VER"
 
-TAG="build-${DESKTOP_VER}-${MORPHE_PATCHES_VER}-${DEVANCED_VER}-${PB_VER}-${HX_VER}"
-TITLE="Morphe Builds — Desktop v${DESKTOP_VER} · Patches v${MORPHE_PATCHES_VER} · De-Vanced v${DEVANCED_VER} · PixelBoard v${PB_VER} · hxreborn v${HX_VER}"
+echo "== Checking Heval Patches (for Brave) =="
+read -r HEVAL_VER HEVAL_NAME HEVAL_URL HEVAL_DIGEST < <(fetch_bundle "heval99/Heval-Morphe-Patches" heval.json) || { echo "ERROR: cannot fetch Heval patches"; exit 1; }
+curl -sfL -o "heval-$HEVAL_NAME" "$HEVAL_URL" || { echo "ERROR: cannot download $HEVAL_NAME"; exit 1; }
+HEVAL_NAME="heval-$HEVAL_NAME"
+verify_sha "$HEVAL_NAME" "$HEVAL_DIGEST" || { echo "ERROR: Heval checksum mismatch"; exit 1; }
+echo "Heval Patches: v$HEVAL_VER"
+
+TAG="build-${DESKTOP_VER}-${MORPHE_PATCHES_VER}-${DEVANCED_VER}-${PB_VER}-${HX_VER}-${HEVAL_VER}"
+TITLE="Morphe Builds — Desktop v${DESKTOP_VER} · Patches v${MORPHE_PATCHES_VER} · De-Vanced v${DEVANCED_VER} · PixelBoard v${PB_VER} · hxreborn v${HX_VER} · Heval v${HEVAL_VER}"
 echo "Combined release tag: $TAG"
 
 echo "== Fetching stock archive index (archive.org jhc-apks) =="
@@ -192,8 +202,10 @@ if len(parts) >= 3:
         state['bundles']['pixelboard'] = parts[3]
     if len(parts) >= 5:
         state['bundles']['hxreborn'] = parts[4]
+    if len(parts) >= 6:
+        state['bundles']['heval'] = parts[5]
 for a in d.get('assets', []):
-    m = re.fullmatch(r'(YouTube|YTMusic|Reddit|Photos|Gboard|Lagguy)-Morphe-(.+)-arm64-v8a\.apk', a['name'])
+    m = re.fullmatch(r'(YouTube|YTMusic|Reddit|Photos|Gboard|Lagguy|Brave)-Morphe-(.+)-arm64-v8a\.apk', a['name'])
     if m:
         state['apps'][m.group(1)] = {'version': m.group(2), 'name': a['name'],
                                      'size': a['size'], 'digest': a.get('digest', ''),
@@ -215,7 +227,7 @@ else
   echo "No previous combined release found; everything will be patched fresh."
 fi
 
-prev_bundle() { # prev_bundle <morphe|devanced|pixelboard|hxreborn> -> version or empty
+prev_bundle() { # prev_bundle <morphe|devanced|pixelboard|hxreborn|heval> -> version or empty
   python3 -c "import json; s=json.load(open('prev-state.json')); print(s.get('bundles', {}).get('$1', ''))"
 }
 
@@ -258,10 +270,11 @@ print(best[1] if best else '')
 }
 
 # build_one <slug> <display> <prefix> <package> <bundle-file> <stock-suffix> [stock-source] [bundle-key] [bundle-ver]
-# stock-source: "jhc" (default, archive.org) or "ghstock" (this repo's
-# stock-<slug>-<ver> release, used for Gboard and Lagguy).
+# stock-source: "jhc" (default, archive.org), "ghstock" (this repo's
+# stock-<slug>-<ver> release, used for Gboard and Lagguy) or "brave"
+# (official brave/brave-browser GitHub release asset, used for Brave).
 # bundle-key/bundle-ver identify this app's patch bundle (morphe / devanced /
-# pixelboard / hxreborn + its current version) for the carry-over check.
+# pixelboard / hxreborn / heval + its current version) for the carry-over check.
 # On success: sets global OUT_FILE. On skip: returns 2. On failure: returns 1.
 build_one() {
   local slug="$1" display="$2" prefix="$3" pkg="$4" bundle="$5" suffix="$6" source="${7:-jhc}" bkey="${8:-}" bver="${9:-}"
@@ -362,6 +375,26 @@ else:
         curl -sfL -H "Accept: application/octet-stream" "$part_url" >> "$stock" || { echo "ERROR: stock download failed"; return 1; }
       fi
     done <<< "$asset_list"
+  elif [ "$source" = "brave" ]; then
+    # Brave publishes official APKs on GitHub per version — fetch the exact
+    # recommended version's arm64 universal APK and verify its digest.
+    if ! api "https://api.github.com/repos/brave/brave-browser/releases/tags/v${ver}" > "stock-release-${slug}.json" 2>/dev/null; then
+      echo "ERROR: no brave/brave-browser release v${ver} yet (next run retries in ~2 hours)"
+      return 1
+    fi
+    local brave_url="" brave_digest=""
+    read -r brave_url expected brave_digest < <(python3 -c "
+import json
+d = json.load(open('stock-release-${slug}.json'))
+for a in d.get('assets', []):
+    if a['name'] == 'Bravearm64Universal.apk':
+        print(a['browser_download_url'], a['size'], a.get('digest', '')); break
+else:
+    print('', '', '')
+")
+    if [ -z "$brave_url" ]; then echo "ERROR: Brave v${ver} release has no Bravearm64Universal.apk asset"; return 1; fi
+    curl -sfL -o "$stock" "$brave_url" || { echo "ERROR: stock download failed"; return 1; }
+    verify_sha "$stock" "$brave_digest" || { echo "ERROR: Brave stock checksum mismatch"; return 1; }
   else
     local stock_path="apks/${pkg}/${pkg}-${ver}-${suffix}"
     expected="$(python3 -c "
@@ -430,6 +463,7 @@ run_app "reddit" "Reddit"        "Reddit"  "com.reddit.frontpage"               
 run_app "photos" "Google Photos" "Photos"  "com.google.android.apps.photos"        "$DV_NAME"  "all.apk"       "jhc"     "devanced"  "$DEVANCED_VER"
 run_app "gboard" "Gboard"        "Gboard"  "com.google.android.inputmethod.latin"  "$PB_NAME"  "apkm"          "ghstock" "pixelboard" "$PB_VER"
 run_app "lagguy" "Lagguy Wallpapers" "Lagguy" "com.lagguy.wallpapers"               "$HX_NAME"  "xapk"          "ghstock" "hxreborn"   "$HX_VER"
+run_app "brave"  "Brave"             "Brave"  "com.brave.browser"                   "$HEVAL_NAME" "apk"         "brave"   "heval"      "$HEVAL_VER"
 
 # MicroG goes into the combined release once. Same carry-over rule: if the
 # previous release already holds this exact MicroG version, copy it across
@@ -527,8 +561,9 @@ apps = [
     ("Google Photos", "De-Vanced Patches v$DEVANCED_VER", "${VER_photos:-}", "${STATUS_photos:-Unchanged}"),
     ("Gboard", "PixelBoard Patches v$PB_VER", "${VER_gboard:-}", "${STATUS_gboard:-Unchanged}"),
     ("Lagguy Wallpapers", "hxreborn Patches v$HX_VER", "${VER_lagguy:-}", "${STATUS_lagguy:-Unchanged}"),
+    ("Brave", "Heval Patches v$HEVAL_VER", "${VER_brave:-}", "${STATUS_brave:-Unchanged}"),
 ]
-prefix = {"YouTube": "YouTube", "YT Music": "YTMusic", "Reddit": "Reddit", "Google Photos": "Photos", "Gboard": "Gboard", "Lagguy Wallpapers": "Lagguy"}
+prefix = {"YouTube": "YouTube", "YT Music": "YTMusic", "Reddit": "Reddit", "Google Photos": "Photos", "Gboard": "Gboard", "Lagguy Wallpapers": "Lagguy", "Brave": "Brave"}
 print("## Morphe Builds — all apps, one release")
 print()
 print("Patched APKs for **arm64-v8a, non-root**, built automatically by the Morphe builder (checks every two hours).")
@@ -542,6 +577,7 @@ print(f"| Morphe Patches | v$MORPHE_PATCHES_VER |")
 print(f"| De-Vanced Patches (Photos) | v$DEVANCED_VER |")
 print(f"| PixelBoard Patches (Gboard) | v$PB_VER |")
 print(f"| hxreborn Patches (Lagguy) | v$HX_VER |")
+print(f"| Heval Patches (Brave) | v$HEVAL_VER |")
 print()
 print("| App | Version | Build | File | Size | SHA-256 |")
 print("|---|---|---|---|---|---|")
@@ -561,6 +597,7 @@ print()
 print("### Install")
 print("- **YouTube / YT Music / Google Photos / Lagguy Wallpapers:** install MicroG-RE first, then the app's APK, then sign in via MicroG. (Lagguy's premium unlock needs a signed-in account.)")
 print("- **Reddit:** install the APK and sign in as usual.")
+print("- **Brave:** install the APK (Brave Origin unlocked). It keeps the official package name, so uninstall the Play Store Brave first if present — back up/sync your data before switching, as the signature differs.")
 print("- **Gboard (PixelBoard):** install the APK, then enable PixelBoard under Settings > System > Languages & input > On-screen keyboard. It installs alongside the official Gboard as a separate keyboard (package com.akshaykadam.pixelboard); no MicroG needed.")
 print()
 print("All builds are signed with the same keystore (see \`keystore/\` in this repo), so new releases install over previous ones.")
