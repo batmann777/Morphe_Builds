@@ -4,7 +4,7 @@
 # version of each app, patches whatever is new (arm64-v8a, non-root, default
 # patches) and publishes everything in a SINGLE GitHub Release per
 # patch-bundle combination, tagged:
-#   build-<desktopVer>-<morphePatchesVer>-<devancedVer>-<ramblerVer>-<hxrebornVer>
+#   build-<desktopVer>-<morphePatchesVer>-<devancedVer>-<hxrebornVer>
 #
 # Incremental: when a new bundle combination appears, only the apps whose
 # own patch bundle (or recommended app version) actually changed are
@@ -18,12 +18,6 @@
 #   Reddit        com.reddit.frontpage                   Morphe patches
 #   Google Photos com.google.android.apps.photos         De-Vanced patches
 #                 (Photos is not covered by official Morphe patches)
-#   Gboard        com.google.android.inputmethod.latin   Rambler enhancements
-#                 (abotmaker/gboard-rambler-enhancements; installs as
-#                  "Gboard Rambler" alongside the official Gboard)
-#                 (stock .apkm is self-hosted in this repo under a
-#                  stock-gboard-<version> release: APK mirrors block CI
-#                  downloads behind Cloudflare)
 #   Lagguy        com.lagguy.wallpapers                 hxreborn patches
 #                 (stock .xapk is self-hosted in this repo under a
 #                  stock-lagguy-<version> release, same reason)
@@ -98,14 +92,6 @@ curl -sfL -o "$DV_NAME" "$DV_URL" || { echo "ERROR: cannot download $DV_NAME"; e
 verify_sha "$DV_NAME" "$DV_DIGEST" || { echo "ERROR: De-Vanced checksum mismatch"; exit 1; }
 echo "De-Vanced Patches: v$DEVANCED_VER"
 
-echo "== Checking Rambler Enhancements (for Gboard) =="
-read -r RB_VER RB_NAME RB_URL RB_DIGEST < <(fetch_bundle "abotmaker/gboard-rambler-enhancements" rambler.json) || { echo "ERROR: cannot fetch Rambler patches"; exit 1; }
-# Prefix the local file name, same collision reason as hxreborn below.
-curl -sfL -o "rambler-$RB_NAME" "$RB_URL" || { echo "ERROR: cannot download $RB_NAME"; exit 1; }
-RB_NAME="rambler-$RB_NAME"
-verify_sha "$RB_NAME" "$RB_DIGEST" || { echo "ERROR: Rambler checksum mismatch"; exit 1; }
-echo "Rambler Enhancements: v$RB_VER"
-
 echo "== Checking hxreborn Patches (for Lagguy Wallpapers) =="
 read -r HX_VER HX_NAME HX_URL HX_DIGEST < <(fetch_bundle "hxreborn/morphe-patches" hxreborn.json) || { echo "ERROR: cannot fetch hxreborn patches"; exit 1; }
 # Prefix the local file name: every bundle ships as patches-<ver>.mpp, so an
@@ -115,8 +101,8 @@ HX_NAME="hxreborn-$HX_NAME"
 verify_sha "$HX_NAME" "$HX_DIGEST" || { echo "ERROR: hxreborn checksum mismatch"; exit 1; }
 echo "hxreborn Patches: v$HX_VER"
 
-TAG="build-${DESKTOP_VER}-${MORPHE_PATCHES_VER}-${DEVANCED_VER}-${RB_VER}-${HX_VER}"
-TITLE="Morphe Builds — Desktop v${DESKTOP_VER} · Patches v${MORPHE_PATCHES_VER} · De-Vanced v${DEVANCED_VER} · Rambler v${RB_VER} · hxreborn v${HX_VER}"
+TAG="build-${DESKTOP_VER}-${MORPHE_PATCHES_VER}-${DEVANCED_VER}-${HX_VER}"
+TITLE="Morphe Builds — Desktop v${DESKTOP_VER} · Patches v${MORPHE_PATCHES_VER} · De-Vanced v${DEVANCED_VER} · hxreborn v${HX_VER}"
 echo "Combined release tag: $TAG"
 
 echo "== Fetching stock archive index (archive.org jhc-apks) =="
@@ -192,12 +178,12 @@ state = {'tag': d['tag_name'], 'bundles': {}, 'apps': {}, 'microg': {}}
 if len(parts) >= 3:
     state['bundles']['morphe'] = parts[1]
     state['bundles']['devanced'] = parts[2]
-    if len(parts) >= 4:
-        state['bundles']['rambler'] = parts[3]
     if len(parts) >= 5:
         state['bundles']['hxreborn'] = parts[4]
+    elif len(parts) >= 4:
+        state['bundles']['hxreborn'] = parts[3]
 for a in d.get('assets', []):
-    m = re.fullmatch(r'(YouTube|YTMusic|Reddit|Photos|Gboard|Lagguy)-Morphe-(.+)-arm64-v8a\.apk', a['name'])
+    m = re.fullmatch(r'(YouTube|YTMusic|Reddit|Photos|Lagguy)-Morphe-(.+)-arm64-v8a\.apk', a['name'])
     if m:
         state['apps'][m.group(1)] = {'version': m.group(2), 'name': a['name'],
                                      'size': a['size'], 'digest': a.get('digest', ''),
@@ -219,7 +205,7 @@ else
   echo "No previous combined release found; everything will be patched fresh."
 fi
 
-prev_bundle() { # prev_bundle <morphe|devanced|rambler|hxreborn> -> version or empty
+prev_bundle() { # prev_bundle <morphe|devanced|hxreborn> -> version or empty
   python3 -c "import json; s=json.load(open('prev-state.json')); print(s.get('bundles', {}).get('$1', ''))"
 }
 
@@ -243,29 +229,11 @@ if a:
 PY
 }
 
-# Gboard: the Rambler bundle lists more than one compatible version —
-# resolve the highest numeric (non-beta) one.
-recommended_version_gboard() {
-  java -jar "$JAR_NAME" list-versions --patches="$RB_NAME" -f com.google.android.inputmethod.latin 2>/dev/null \
-  | python3 -c "
-import sys, re
-best = None
-for line in sys.stdin:
-    m = re.match(r'\s*(\d+(?:\.\d+)+)(?:-([a-z]+))?', line)
-    if not m or m.group(2) == 'beta':
-        continue
-    key = tuple(int(x) for x in m.group(1).split('.'))
-    if best is None or key > best[0]:
-        best = (key, m.group(1))
-print(best[1] if best else '')
-"
-}
-
 # build_one <slug> <display> <prefix> <package> <bundle-file> <stock-suffix> [stock-source] [bundle-key] [bundle-ver]
 # stock-source: "jhc" (default, archive.org), "ghstock" (this repo's
-# stock-<slug>-<ver> release, used for Gboard and Lagguy).
+# stock-<slug>-<ver> release, used for Lagguy).
 # bundle-key/bundle-ver identify this app's patch bundle (morphe / devanced /
-# rambler / hxreborn + its current version) for the carry-over check.
+# hxreborn + its current version) for the carry-over check.
 # On success: sets global OUT_FILE. On skip: returns 2. On failure: returns 1.
 build_one() {
   local slug="$1" display="$2" prefix="$3" pkg="$4" bundle="$5" suffix="$6" source="${7:-jhc}" bkey="${8:-}" bver="${9:-}"
@@ -273,11 +241,7 @@ build_one() {
   echo "######## $display ########"
 
   local ver
-  if [ "$slug" = "gboard" ]; then
-    ver="$(recommended_version_gboard)"
-  else
-    ver="$(recommended_version "$bundle" "$pkg")"
-  fi
+  ver="$(recommended_version "$bundle" "$pkg")"
   if [ -z "$ver" ]; then echo "ERROR: no recommended version for $pkg"; return 1; fi
   echo "Recommended $display: $ver"
   eval "VER_${slug}=\"$ver\""
@@ -432,7 +396,6 @@ run_app "yt"     "YouTube"       "YouTube" "com.google.android.youtube"         
 run_app "ytmusic" "YT Music"      "YTMusic" "com.google.android.apps.youtube.music" "$MPP_NAME" "arm64-v8a.apk" "jhc"     "morphe"    "$MORPHE_PATCHES_VER"
 run_app "reddit" "Reddit"        "Reddit"  "com.reddit.frontpage"                  "$MPP_NAME" "all.apkm"      "jhc"     "morphe"    "$MORPHE_PATCHES_VER"
 run_app "photos" "Google Photos" "Photos"  "com.google.android.apps.photos"        "$DV_NAME"  "all.apk"       "jhc"     "devanced"  "$DEVANCED_VER"
-run_app "gboard" "Gboard"        "Gboard"  "com.google.android.inputmethod.latin"  "$RB_NAME"  "apkm"          "ghstock" "rambler"    "$RB_VER"
 run_app "lagguy" "Lagguy Wallpapers" "Lagguy" "com.lagguy.wallpapers"               "$HX_NAME"  "xapk"          "ghstock" "hxreborn"   "$HX_VER"
 
 # MicroG goes into the combined release once. Same carry-over rule: if the
@@ -529,10 +492,9 @@ apps = [
     ("YT Music", "Morphe Patches v$MORPHE_PATCHES_VER", "${VER_ytmusic:-}", "${STATUS_ytmusic:-Unchanged}"),
     ("Reddit", "Morphe Patches v$MORPHE_PATCHES_VER", "${VER_reddit:-}", "${STATUS_reddit:-Unchanged}"),
     ("Google Photos", "De-Vanced Patches v$DEVANCED_VER", "${VER_photos:-}", "${STATUS_photos:-Unchanged}"),
-    ("Gboard", "Rambler Enhancements v$RB_VER", "${VER_gboard:-}", "${STATUS_gboard:-Unchanged}"),
     ("Lagguy Wallpapers", "hxreborn Patches v$HX_VER", "${VER_lagguy:-}", "${STATUS_lagguy:-Unchanged}"),
 ]
-prefix = {"YouTube": "YouTube", "YT Music": "YTMusic", "Reddit": "Reddit", "Google Photos": "Photos", "Gboard": "Gboard", "Lagguy Wallpapers": "Lagguy"}
+prefix = {"YouTube": "YouTube", "YT Music": "YTMusic", "Reddit": "Reddit", "Google Photos": "Photos", "Lagguy Wallpapers": "Lagguy"}
 print("## Morphe Builds — all apps, one release")
 print()
 print("Patched APKs for **arm64-v8a, non-root**, built automatically by the Morphe builder (checks every two hours).")
@@ -544,7 +506,6 @@ print(f"|---|---|")
 print(f"| Morphe Desktop (CLI) | v$DESKTOP_VER |")
 print(f"| Morphe Patches | v$MORPHE_PATCHES_VER |")
 print(f"| De-Vanced Patches (Photos) | v$DEVANCED_VER |")
-print(f"| Rambler Enhancements (Gboard) | v$RB_VER |")
 print(f"| hxreborn Patches (Lagguy) | v$HX_VER |")
 print()
 print("| App | Version | Build | File | Size | SHA-256 |")
@@ -565,7 +526,6 @@ print()
 print("### Install")
 print("- **YouTube / YT Music / Google Photos / Lagguy Wallpapers:** install MicroG-RE first, then the app's APK, then sign in via MicroG. (Lagguy's premium unlock needs a signed-in account.)")
 print("- **Reddit:** install the APK and sign in as usual.")
-print("- **Gboard (Rambler):** install the APK, then enable Gboard Rambler under Settings > System > Languages & input > On-screen keyboard. It installs alongside the official Gboard as a separate keyboard (package dev.jason.com.google.android.inputmethod.latin); no MicroG needed.")
 print()
 print("All builds are signed with the same keystore (see \`keystore/\` in this repo), so new releases install over previous ones.")
 PY
