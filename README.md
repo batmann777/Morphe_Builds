@@ -37,29 +37,32 @@ which for each app:
    behind Cloudflare; if a patch bundle ever requires a newer base, that
    one stock file has to be refreshed manually and that app's build
    retries until it appears.
-4. Publishes everything in **one combined GitHub Release** per
-   patch-bundle combination, tagged
-   `build-<desktopver>-<morphepatchver>-<devancedver>-<hxrebornver>`,
-   containing all five patched APKs plus a single copy of Morphe MicroG-RE.
-5. **Incremental:** when a new bundle combination appears, only the apps
-   whose own patch bundle (or recommended app version) changed are
-   repatched. Unchanged apps are carried over from the previous release —
-   the APK is copied across and verified against the SHA-256 digest GitHub
-   recorded for it. The release notes mark each app **Rebuilt** or
-   **Carried over**, so a one-bundle update (e.g. only hxreborn) rebuilds
-   just that one app instead of all five.
+4. Publishes **one GitHub Release per patch bundle**, so each bundle's
+   apps update independently:
+   - `morphe-<morphepatchver>` — YouTube, YT Music, Reddit
+   - `devanced-<devancedver>` — Google Photos
+   - `hxreborn-<hxrebornver>` — Lagguy Wallpapers
 
-Apps already current in the combined release are skipped. If one app
+   Each release also carries a copy of Morphe MicroG-RE.
+5. **Incremental:** a bundle's release is created only when that bundle's
+   version changes — an hxreborn update never touches the Morphe release.
+   Within a release, only apps whose recommended version changed are
+   repatched; unchanged apps are carried over from that bundle's previous
+   release — the APK is copied across and verified against the SHA-256
+   digest GitHub recorded for it. The release notes mark each app
+   **Rebuilt** or **Carried over**.
+
+Apps already current in their bundle's release are skipped. If one app
 fails (e.g. a new recommended version isn't in the stock archive yet),
-the others still publish into the release and the failed one retries on
-the next run (two hours later). You can also trigger a build manually from the
+the other bundles still publish and the failed app retries on the next
+run (two hours later). You can also trigger a build manually from the
 **Actions** tab (*Build YouTube Morphe → Run workflow*, with an optional
 force-rebuild).
 
 ## Install on the phone
 
 - **YouTube / YT Music / Google Photos / Lagguy Wallpapers:** install the
-  **MicroG-RE** APK from the release first (required for Google sign-in on
+  **MicroG-RE** APK from the app's release first (required for Google sign-in on
   non-root), then the patched APK, then sign in via MicroG. Lagguy's
   premium unlock needs a signed-in account.
 - **Reddit:** just install the patched APK and sign in as usual.
