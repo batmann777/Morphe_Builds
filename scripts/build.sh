@@ -139,6 +139,7 @@ recommended_version() { # recommended_version <bundle-file> <package>
 G_GROUP=""; G_TAG=""; G_TITLE=""; G_EXISTING_ASSETS=""; G_RELEASE_EXISTS="no"
 G_PREV_TAG=""; G_PREV_STATE="prev-state.json"
 UPLOADS=(); STALE_PREFIXES=(); NOTES_ROWS=(); G_FAILED=0
+APP_ROWS=()
 
 asset_present() { # asset_present <filename> (in the current group's release)
   [ "$G_RELEASE_EXISTS" = "yes" ] && printf '%s\n' "$G_EXISTING_ASSETS" | grep -qxF "$1"
@@ -410,6 +411,7 @@ run_app() { # run_app <slug> <display> <prefix> <package> <bundle> <suffix> <sou
     hxreborn) src="hxreborn Patches v$bver" ;;
   esac
   NOTES_ROWS+=("${display}|${src}|${ver}|${status}|${prefix}")
+  APP_ROWS+=("${display}|${ver}|${status}|${prefix}|${G_TAG}")
 }
 
 # MicroG goes into every group release. Same carry-over rule: if the
@@ -545,6 +547,70 @@ PYEOF
   gh release edit "$G_TAG" --title "$G_TITLE" --notes-file "notes-${G_GROUP}.md" || { echo "ERROR: cannot update $G_TAG notes"; FAILED+=("notes $G_TAG"); return 1; }
 }
 
+# Keep the README apps table current: version, last-updated time (IST,
+# "hh:mm am/pm on dd/mm") and a direct download link per app. An app's
+# time changes only when it was actually rebuilt this run; carried-over
+# or unchanged apps keep the time already in the README. Commits back to
+# main only when the table actually changed (README pushes don't trigger
+# this workflow — its push paths are scripts/**, keystore/**, workflow).
+update_readme() {
+  [ "${#APP_ROWS[@]}" -eq 0 ] && return 0
+  printf '%s\n' "${APP_ROWS[@]}" > app-rows.txt
+  python3 - app-rows.txt "${GITHUB_WORKSPACE:-..}/README.md" "$REPO" <<'PYEOF' || { echo "WARNING: README table update failed"; return 0; }
+import datetime, pathlib, re, sys
+rows_file, readme_path, repo = sys.argv[1], sys.argv[2], sys.argv[3]
+readme = pathlib.Path(readme_path)
+text = readme.read_text()
+source = {
+    'YouTube': 'Morphe Patches (117 patches)',
+    'YT Music': 'Morphe Patches (56 patches)',
+    'Reddit': 'Morphe Patches (30 patches)',
+    'Google Photos': "De-Vanced Patches (3 patches — Photos isn't covered by official Morphe patches)",
+    'Lagguy Wallpapers': 'hxreborn Patches (2 patches — Unlock premium + GmsCore support)',
+}
+old_times = {}
+for m in re.finditer(r'^\| ([^|]+?) \| [^|]*\| [^|]*\| (\d{1,2}:\d{2} [ap]m on \d{2}/\d{2}) \|', text, re.M):
+    old_times[m.group(1).strip()] = m.group(2)
+now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+now_str = now.strftime('%I:%M %p on %d/%m').lower().lstrip('0')
+lines = ['<!-- apps-table-start -->',
+         '| App | Version | Patches source | Last updated (IST) | Download |',
+         '|---|---|---|---|---|']
+for line in pathlib.Path(rows_file).read_text().splitlines():
+    if not line.strip():
+        continue
+    display, ver, status, prefix, tag = line.split('|')
+    updated = now_str if status == 'Rebuilt' else old_times.get(display, now_str)
+    url = f'https://github.com/{repo}/releases/download/{tag}/{prefix}-Morphe-{ver}-arm64-v8a.apk'
+    lines.append(f'| {display} | {ver} | {source.get(display, "")} | {updated} | [Download]({url}) |')
+lines.append('<!-- apps-table-end -->')
+block = '\n'.join(lines)
+new_text, n = re.subn(r'<!-- apps-table-start -->.*?<!-- apps-table-end -->', block, text, flags=re.S)
+if n == 0:
+    print('README has no apps-table markers; leaving it alone')
+    sys.exit(0)
+if new_text != text:
+    readme.write_text(new_text)
+    print('README apps table updated')
+else:
+    print('README apps table already current')
+PYEOF
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    (
+      cd "${GITHUB_WORKSPACE:-..}" || exit 0
+      if ! git diff --quiet -- README.md; then
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add README.md
+        git commit -m "Update README apps table (versions, times, download links)" >/dev/null \
+          && git push origin HEAD:main \
+          && echo "README table committed back to main." \
+          || echo "WARNING: could not commit README table update (will retry next run)."
+      fi
+    )
+  fi
+}
+
 setup_group "morphe" "morphe-${MORPHE_PATCHES_VER}" "Morphe Patches v${MORPHE_PATCHES_VER} — YouTube · YT Music · Reddit"
 run_app "yt"     "YouTube"  "YouTube" "com.google.android.youtube"             "$MPP_NAME" "all.apk"       "jhc" "morphe" "$MORPHE_PATCHES_VER"
 run_app "ytmusic" "YT Music" "YTMusic" "com.google.android.apps.youtube.music" "$MPP_NAME" "arm64-v8a.apk" "jhc" "morphe" "$MORPHE_PATCHES_VER"
@@ -562,6 +628,8 @@ setup_group "hxreborn" "hxreborn-${HX_VER}" "hxreborn Patches v${HX_VER} — Lag
 run_app "lagguy" "Lagguy Wallpapers" "Lagguy" "com.lagguy.wallpapers" "$HX_NAME" "xapk" "ghstock" "hxreborn" "$HX_VER"
 add_microg
 publish_group "hxreborn Patches v${HX_VER}" "- **Lagguy Wallpapers:** install MicroG-RE first, then the Lagguy APK, then sign in via MicroG. (The premium unlock needs a signed-in account.)"
+
+update_readme
 
 echo ""
 echo "================ SUMMARY ================"
