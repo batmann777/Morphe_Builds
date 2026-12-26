@@ -10,7 +10,7 @@ Automated Morphe-patched APKs for my phone — **arm64-v8a, non-root**.
 | YouTube | 21.35.448 | Morphe Patches (117 patches) | 10:04 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/YouTube-Morphe-21.35.448-arm64-v8a.apk) |
 | YT Music | 9.35.54 | Morphe Patches (56 patches) | 10:04 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/YTMusic-Morphe-9.35.54-arm64-v8a.apk) |
 | Reddit | 2026.40.0 | Morphe Patches (30 patches) | 10:03 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/Reddit-Morphe-2026.40.0-arm64-v8a.apk) |
-| Google Photos | 8.2.1.1030128190 | De-Vanced Patches (3 patches — Photos isn't covered by official Morphe patches) | 10:04 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/devanced-1.8.0/Photos-Morphe-8.2.1.1030128190-arm64-v8a.apk) |
+| Google Photos | 8.2.1.1030128190 | De-Vanced Patches (3 patches — Photos isn't covered by official Morphe patches) | 10:06 pm on 26/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/devanced-2.0.0/Photos-Morphe-8.2.1.1030128190-arm64-v8a.apk) |
 | Lagguy Wallpapers | 40.0.44 | hxreborn Patches (2 patches — Unlock premium + GmsCore support) | 8:00 am on 26/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/hxreborn-1.112.0/Lagguy-Morphe-40.0.44-arm64-v8a.apk) |
 <!-- apps-table-end -->
 
