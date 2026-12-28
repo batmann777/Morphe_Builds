@@ -5,13 +5,14 @@ Automated Morphe-patched APKs for my phone — **arm64-v8a, non-root**.
 ## Apps built
 
 <!-- apps-table-start -->
-| App | Version | Patches source | Last updated (IST) | Download |
-|---|---|---|---|---|
-| YouTube | 21.35.448 | Morphe Patches (117 patches) | 10:04 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/YouTube-Morphe-21.35.448-arm64-v8a.apk) |
-| YT Music | 9.35.54 | Morphe Patches (56 patches) | 10:04 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/YTMusic-Morphe-9.35.54-arm64-v8a.apk) |
-| Reddit | 2026.40.0 | Morphe Patches (30 patches) | 10:03 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/Reddit-Morphe-2026.40.0-arm64-v8a.apk) |
-| Google Photos | 8.2.1.1030128190 | De-Vanced Patches (3 patches — Photos isn't covered by official Morphe patches) | 10:06 pm on 26/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/devanced-2.0.0/Photos-Morphe-8.2.1.1030128190-arm64-v8a.apk) |
-| Lagguy Wallpapers | 40.0.44 | hxreborn Patches (2 patches — Unlock premium + GmsCore support) | 10:33 pm on 27/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/hxreborn-1.114.0/Lagguy-Morphe-40.0.44-arm64-v8a.apk) |
+| App | Version | Patches source | Description | Last updated (IST) | Download |
+|---|---|---|---|---|---|
+| YouTube | 21.35.448 | Morphe Patches (144 patches) | Ad-free with SponsorBlock, background playback, downloads, picture-in-picture, Return YouTube Dislike, DeArrow, Shorts controls, swipe controls, playback speed/quality and theme/layout tweaks | 10:04 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/YouTube-Morphe-21.35.448-arm64-v8a.apk) |
+| YT Music | 9.35.54 | Morphe Patches (73 patches) | Ad-free with background playback, downloads and smart downloads, crossfade, SponsorBlock, third-party lyrics, scrobbling and Android Auto support | 10:04 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/YTMusic-Morphe-9.35.54-arm64-v8a.apk) |
+| Reddit | 2026.40.0 | Morphe Patches (101 patches) | Ad-free with downloads, guest and private browsing, NSFW fixes, tracker blocking, and feed/comment/layout customization | 10:03 pm on 25/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/Reddit-Morphe-2026.40.0-arm64-v8a.apk) |
+| Google Photos | 8.2.1.1030128190 | De-Vanced Patches (3 patches — Photos isn't covered by official Morphe patches) | Unlimited storage and Pixel-exclusive features (device spoof), with MicroG sign-in | 10:06 pm on 26/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/devanced-2.0.0/Photos-Morphe-8.2.1.1030128190-arm64-v8a.apk) |
+| Lagguy Wallpapers | 40.0.44 | hxreborn Patches (2 patches) | Premium unlocked — Pro collections, wide walls, original-size downloads and unlimited saves (needs a signed-in account), with MicroG sign-in | 10:33 pm on 27/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/hxreborn-1.114.0/Lagguy-Morphe-40.0.44-arm64-v8a.apk) |
+| MicroG-RE | 8.0.1 | Morphe MicroG-RE (not patched — companion app) | Google sign-in for the patched apps on non-root phones — install this first, then the app, and sign in through it | 4:04 am on 28/12 | [Download](https://github.com/batmann777/Morphe_Builds/releases/download/morphe-2.8.0/microg-8.0.1.apk) |
 <!-- apps-table-end -->
 
 Versions are not hardcoded — the builder asks the Morphe CLI

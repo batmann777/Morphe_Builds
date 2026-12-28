@@ -556,33 +556,51 @@ PYEOF
 update_readme() {
   [ "${#APP_ROWS[@]}" -eq 0 ] && return 0
   printf '%s\n' "${APP_ROWS[@]}" > app-rows.txt
-  python3 - app-rows.txt "${GITHUB_WORKSPACE:-..}/README.md" "$REPO" <<'PYEOF' || { echo "WARNING: README table update failed"; return 0; }
+  python3 - app-rows.txt "${GITHUB_WORKSPACE:-..}/README.md" "$REPO" "$MICROG_NAME" "morphe-${MORPHE_PATCHES_VER}" <<'PYEOF' || { echo "WARNING: README table update failed"; return 0; }
 import datetime, pathlib, re, sys
-rows_file, readme_path, repo = sys.argv[1], sys.argv[2], sys.argv[3]
+rows_file, readme_path, repo, microg_name, microg_tag = sys.argv[1:6]
 readme = pathlib.Path(readme_path)
 text = readme.read_text()
 source = {
-    'YouTube': 'Morphe Patches (117 patches)',
-    'YT Music': 'Morphe Patches (56 patches)',
-    'Reddit': 'Morphe Patches (30 patches)',
+    'YouTube': 'Morphe Patches (144 patches)',
+    'YT Music': 'Morphe Patches (73 patches)',
+    'Reddit': 'Morphe Patches (101 patches)',
     'Google Photos': "De-Vanced Patches (3 patches — Photos isn't covered by official Morphe patches)",
-    'Lagguy Wallpapers': 'hxreborn Patches (2 patches — Unlock premium + GmsCore support)',
+    'Lagguy Wallpapers': 'hxreborn Patches (2 patches)',
+    'MicroG-RE': 'Morphe MicroG-RE (not patched — companion app)',
+}
+description = {
+    'YouTube': 'Ad-free with SponsorBlock, background playback, downloads, picture-in-picture, Return YouTube Dislike, DeArrow, Shorts controls, swipe controls, playback speed/quality and theme/layout tweaks',
+    'YT Music': 'Ad-free with background playback, downloads and smart downloads, crossfade, SponsorBlock, third-party lyrics, scrobbling and Android Auto support',
+    'Reddit': 'Ad-free with downloads, guest and private browsing, NSFW fixes, tracker blocking, and feed/comment/layout customization',
+    'Google Photos': 'Unlimited storage and Pixel-exclusive features (device spoof), with MicroG sign-in',
+    'Lagguy Wallpapers': 'Premium unlocked — Pro collections, wide walls, original-size downloads and unlimited saves (needs a signed-in account), with MicroG sign-in',
+    'MicroG-RE': 'Google sign-in for the patched apps on non-root phones — install this first, then the app, and sign in through it',
 }
 old_times = {}
-for m in re.finditer(r'^\| ([^|]+?) \| [^|]*\| [^|]*\| (\d{1,2}:\d{2} [ap]m on \d{2}/\d{2}) \|', text, re.M):
-    old_times[m.group(1).strip()] = m.group(2)
+old_versions = {}
+for line in text.splitlines():
+    m = re.match(r'^\| ([^|]+?) \| ([^|]+?) \|', line)
+    t = re.search(r'(\d{1,2}:\d{2} [ap]m on \d{2}/\d{2})', line)
+    if m and t:
+        old_times[m.group(1).strip()] = t.group(1)
+        old_versions[m.group(1).strip()] = m.group(2).strip()
 now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
 now_str = now.strftime('%I:%M %p on %d/%m').lower().lstrip('0')
 lines = ['<!-- apps-table-start -->',
-         '| App | Version | Patches source | Last updated (IST) | Download |',
-         '|---|---|---|---|---|']
+         '| App | Version | Patches source | Description | Last updated (IST) | Download |',
+         '|---|---|---|---|---|---|']
 for line in pathlib.Path(rows_file).read_text().splitlines():
     if not line.strip():
         continue
     display, ver, status, prefix, tag = line.split('|')
     updated = now_str if status == 'Rebuilt' else old_times.get(display, now_str)
     url = f'https://github.com/{repo}/releases/download/{tag}/{prefix}-Morphe-{ver}-arm64-v8a.apk'
-    lines.append(f'| {display} | {ver} | {source.get(display, "")} | {updated} | [Download]({url}) |')
+    lines.append(f'| {display} | {ver} | {source.get(display, "")} | {description.get(display, "")} | {updated} | [Download]({url}) |')
+microg_ver = microg_name.removeprefix('microg-').removesuffix('.apk')
+microg_updated = old_times.get('MicroG-RE', now_str) if old_versions.get('MicroG-RE') == microg_ver else now_str
+microg_url = f'https://github.com/{repo}/releases/download/{microg_tag}/{microg_name}'
+lines.append(f"| MicroG-RE | {microg_ver} | {source['MicroG-RE']} | {description['MicroG-RE']} | {microg_updated} | [Download]({microg_url}) |")
 lines.append('<!-- apps-table-end -->')
 block = '\n'.join(lines)
 new_text, n = re.subn(r'<!-- apps-table-start -->.*?<!-- apps-table-end -->', block, text, flags=re.S)
